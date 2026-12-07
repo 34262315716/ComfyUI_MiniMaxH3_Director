@@ -90,6 +90,17 @@ def director_perf_inputs() -> dict:
                 "tooltip": "段间清理显存：每段结束后卸载模型并清空 CUDA 缓存。",
             },
         ),
+        "precise_segment_memory": (
+            "BOOLEAN",
+            {
+                "default": True,
+                "tooltip": (
+                    "按阶段精确卸载（需配合段间清理）：只卸当前阶段用不到的模型，"
+                    "把编码器 / 生成模型 / VAE 按执行阶段错开，避免每段重复从磁盘装回。"
+                    "关掉则退回整包卸载。"
+                ),
+            },
+        ),
         "clear_vram_before_refine": (
             "BOOLEAN",
             {

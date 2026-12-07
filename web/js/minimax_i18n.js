@@ -495,6 +495,7 @@ const ZH = {
 
     "widget.seed": "种子",
     "widget.clearVram": "段间清理显存",
+    "widget.preciseSegMem": "精确段间调度",
     "widget.clearVramBeforeRefine": "二采前清理显存",
     "widget.clearVramBeforeFaceRefine": "脸修前清理显存",
     "widget.clearVramBeforeDecode": "解码前清理显存（只卸 DiT）",
@@ -537,6 +538,7 @@ const ZH = {
     "widget.grpPerf": "性能",
     "widget.controlAfterGenerate": "生成前后定制",
     "widget.tooltip.clearVram": "段间清理显存：每段结束后卸载模型并清空 CUDA 缓存。",
+    "widget.tooltip.preciseSegMem": "精确段间调度（只在「段间清理显存」开启时生效）\n按当前阶段只保留该阶段用得上的模型，其余卸掉：\n\u3000编码阶段 → 文本编码器 + 两个 VAE\n\u3000采样阶段 → 生成模型（含二采/放大网）+ 视频 VAE\n\u3000解码阶段 → 视频 VAE + 音频 VAE\n角色由节点输入直接确定，不猜类型也不看大小；\n若全部模型加起来本来就装得下内存，则一个都不卸（省掉白读盘）。\n关掉则退回旧行为：每段把所有模型一起卸掉。",
     "widget.tooltip.clearVramBeforeRefine": "二采前清理显存：一采结束后、放大或二采开始前卸载模型并清空 CUDA 缓存。默认关。24GB 或一采/二采不同 UNET 时勾上，可降低二采峰值，但每段会多一次加载。",
     "widget.tooltip.clearVramBeforeFaceRefine": "脸修前清理显存：成片解码后、FaceRefine 开始前卸载模型并清空 CUDA 缓存。默认关。未接 FaceRefine 时无效。24GB 或解码后立刻 OOM 时勾上，但每段会多一次加载。",
     "widget.tooltip.clearVramBeforeDecode": "解码前清理显存（只卸 DiT）：采样结束、视频 VAE 解码开始前，只卸载扩散模型（DiT），文本编码器与视频/音频 VAE 保持驻留，下一段不用重新加载 VAE。默认关。12GB 等小显存卡勾上可避免 DiT 权重与 VAE 解码抢显存导致的长时间空转；显存充裕的卡不用勾，否则下一段采样要多一次 DiT 加载。",
@@ -1085,6 +1087,7 @@ const EN = {
 
     "widget.seed": "Seed",
     "widget.clearVram": "Clear VRAM between segments",
+    "widget.preciseSegMem": "Precise segment staging",
     "widget.clearVramBeforeRefine": "Clear VRAM before refine",
     "widget.clearVramBeforeFaceRefine": "Clear VRAM before face refine",
     "widget.clearVramBeforeDecode": "Clear VRAM before decode (DiT only)",
@@ -1127,6 +1130,7 @@ const EN = {
     "widget.grpPerf": "Performance",
     "widget.controlAfterGenerate": "Control after generate",
     "widget.tooltip.clearVram": "Clear VRAM between segments: unload models and empty CUDA cache after each segment.",
+    "widget.tooltip.preciseSegMem": "Precise segment staging (only applies while Clear VRAM between segments is ON).\nKeeps only the models the current phase actually uses:\n  encode -> text encoder + both VAEs\n  sample -> diffusion model (incl. refine / upscale nets) + video VAE\n  decode -> video VAE + audio VAE\nRoles come straight from the node inputs: no type guessing, no size heuristics.\nIf every model fits in RAM anyway, nothing is unloaded at all.\nOff falls back to the old behavior, which unloads every model each segment.",
     "widget.tooltip.clearVramBeforeRefine": "Clear VRAM before refine: unload models after the first pass, before upscale or the second sample. Off by default. Turn on for 24GB cards or a separate refine UNET to lower the second-pass peak; each segment reloads models once.",
     "widget.tooltip.clearVramBeforeFaceRefine": "Clear VRAM before face refine: unload models after the final decode, before FaceRefine. Off by default. No effect if FaceRefine is not connected. Turn on for 24GB cards or OOM right after decode; each segment reloads models once.",
     "widget.tooltip.clearVramBeforeDecode": "Clear VRAM before decode (DiT only): when sampling finishes and the video VAE decode starts, unload only the diffusion model (DiT); the text encoder and the video/audio VAEs stay resident so segment 2+ does not reload the VAE. Off by default. Turn it on for 12GB-class cards where the resident DiT fights the VAE decode for VRAM and the GPU idles for minutes; on roomy cards leave it off, otherwise each segment pays one extra DiT load.",

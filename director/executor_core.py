@@ -21,6 +21,7 @@ from .selflift.sample import sample_selflift_stage
 from .refine_pack import (
     confirm_first_pass_enabled,
     first_pass_sigmas_override,
+    refine_model_for,
     refine_needs_canvas,
     refine_passes_for,
     refine_will_sample,
@@ -99,7 +100,7 @@ from .segment_continuity import (
     match_export_opening_grade,
     resolve_prev_segment_output,
 )
-from .vram_cleanup import cleanup_before_decode, cleanup_segment_vram
+from .vram_cleanup import cleanup_before_decode, cleanup_segment_vram, phase_keep_pool
 
 log = logging.getLogger("ComfyUI-MiniMaxH3-Director.director.core")
 
@@ -426,6 +427,7 @@ def execute_director_plan_core(
     shift_video: float = 12.0,
     shift_audio: float = 3.0,
     clear_vram_between_segments: bool = True,
+    precise_segment_memory: bool = True,
     clear_vram_before_refine: bool = False,
     clear_vram_before_face_refine: bool = False,
     clear_vram_before_decode: bool = False,
@@ -447,6 +449,21 @@ def execute_director_plan_core(
     # 进度上报必须继续用真实节点 id —— 前端是按画布节点 id 认进度条的。
     progress_node_id = node_id
     node_id = resolve_segment_cache_key(cache_name, node_id)
+    # 角色 → 模型对象。角色名就是本函数的入参名，所以谁是谁是确定的，
+    # 不需要猜类型、也不需要看模型大小 —— 这是后面按阶段调度的基础。
+    _model_pool = {
+        "model": model,
+        "vae": vae,
+        "audio_vae": audio_vae,
+        "clip": clip,
+    }
+    _refine_pack = getattr(plan, "refine", None) or {}
+    _refine_model = refine_model_for(_refine_pack, None)
+    if _refine_model is not None:
+        _model_pool["refine_model"] = _refine_model
+    _upscale_model = _refine_pack.get("upscale_model")
+    if _upscale_model is not None:
+        _model_pool["upscale_model"] = _upscale_model
     plan.sample_seed = int(seed)
     plan.sample_cfg = float(cfg)
     plan.sample_steps = int(steps)
@@ -528,7 +545,7 @@ def execute_director_plan_core(
         reports.append("Live preview: OFF — 跳过采样预览。")
     shift_cache = ShiftedModelCache()
     if clear_vram_between_segments:
-        reports.append("VRAM: 段间清理显存已开启（最后一段不清理）。")
+        reports.append("VRAM: 段间清理显存已开启（按物理内存自适应，内存宽裕时不卸）。")
     if clear_vram_before_refine:
         reports.append("VRAM: 二采前清理显存已开启（一采结束后、二采开始前卸载模型）。")
     if clear_vram_before_face_refine:
@@ -713,7 +730,7 @@ def execute_director_plan_core(
                     f"Segment {ui_idx + 1}/{timeline_seg_total}: "
                     f"{mp4_export_kind(mp4_path)} saved → {mp4_path}"
                 )
-            if clear_vram_between_segments and progress_index < seg_total - 1:
+            if clear_vram_between_segments:
                 cleanup_segment_vram(enabled=True)
             reports.append(
                 f"Segment {ui_idx + 1}/{timeline_seg_total}: {remake_note} ({remake_s:.1f}s)"
@@ -1257,9 +1274,20 @@ def execute_director_plan_core(
             phase="context_encode", phase_value=1, phase_max=1, **meta,
         )
 
-        # Single / last segment: skip — official H3 also keeps models loaded.
-        if clear_vram_between_segments and seg_total > 1:
-            cleanup_segment_vram(enabled=True, unload_models=True)
+        # 上下文编码用完 → 采样前收缩一次。
+        #
+        # 2026-09-20：去掉原先的 and seg_total > 1。只跑一段时整块会被跳过，
+        # 编码器 15.34G 一直占着，生成模型装不进来（实测日志：
+        # Requested to load MiniMaxH3 后紧跟 0 models unloaded.）。
+        # 值不值得卸本就该由 should_evict() 按物理内存判：内存宽裕时它自然返回
+        # False、一个都不卸，不该在这里写死。
+        if clear_vram_between_segments:
+            cleanup_segment_vram(
+                enabled=True,
+                unload_models=True,
+                keep=phase_keep_pool("sample", _model_pool) if precise_segment_memory else (),
+                pool=_model_pool,
+            )
 
         def _report_sample_phase(phase: str, value: float) -> None:
             report_director_progress(
@@ -1770,7 +1798,12 @@ def execute_director_plan_core(
                 f"{mp4_export_kind(mp4_path)} saved → {mp4_path}"
             )
 
-        if clear_vram_between_segments and progress_index < seg_total - 1:
+        # 段末清理。2026-09-20：去掉原先的 and progress_index < seg_total - 1。
+        # 那个条件让最后一段（以及只跑一段时的那一段）收尾后不清理 —— 而段跑完
+        # 紧接着是缓存填充与接缝亮度对齐，那些步骤只需要图像张量、不需要模型，
+        # 却要跟二采模型 + 编码器抢内存。
+        # 卸不卸仍由 should_evict() 按物理内存判：内存宽裕时它返回 False、一个都不卸。
+        if clear_vram_between_segments:
             cleanup_segment_vram(enabled=True)
 
         reports.append(
@@ -1826,7 +1859,16 @@ def execute_director_plan_core(
                     )
         if seg.index in run_indices:
             if clear_vram_between_segments and segment_outputs:
-                cleanup_segment_vram(enabled=True)
+                # 段首：上一段的生成模型往往还占着内存，而本段的上下文编码
+                # 要把编码器装进来。两者都大，超出内存时必有一方被换进页面文件，
+                # 下次还得从硬盘读回来。所以先按下个阶段的需要收缩一次。
+                cleanup_segment_vram(
+                    enabled=True,
+                    keep=phase_keep_pool("context_encode", _model_pool)
+                    if precise_segment_memory
+                    else (),
+                    pool=_model_pool,
+                )
             try:
                 chunk, audio_dict, pre_chunk, pre_face_chunk = _run_one_segment(
                     seg, progress_index=progress_pos[seg.index]

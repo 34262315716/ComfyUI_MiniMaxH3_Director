@@ -527,6 +527,7 @@ const HIDDEN_WIDGETS = [
 const DIRECTOR_WIDGET_LABEL_KEYS = {
     seed: "widget.seed",
     clear_vram_between_segments: "widget.clearVram",
+    precise_segment_memory: "widget.preciseSegMem",
     clear_vram_before_refine: "widget.clearVramBeforeRefine",
     clear_vram_before_face_refine: "widget.clearVramBeforeFaceRefine",
     clear_vram_before_decode: "widget.clearVramBeforeDecode",
@@ -540,6 +541,7 @@ const DIRECTOR_WIDGET_LABEL_KEYS = {
 
 const DIRECTOR_WIDGET_TOOLTIP_KEYS = {
     clear_vram_between_segments: "widget.tooltip.clearVram",
+    precise_segment_memory: "widget.tooltip.preciseSegMem",
     clear_vram_before_refine: "widget.tooltip.clearVramBeforeRefine",
     clear_vram_before_face_refine: "widget.tooltip.clearVramBeforeFaceRefine",
     clear_vram_before_decode: "widget.tooltip.clearVramBeforeDecode",
@@ -1785,6 +1787,7 @@ function moveDirectorDomWidgetToEnd(node) {
 const PERF_WIDGET_ORDER = [
     "bd_grp_perf",
     "clear_vram_between_segments",
+    "precise_segment_memory",
     "clear_vram_before_refine",
     "clear_vram_before_face_refine",
     "cache_frames_codec",
